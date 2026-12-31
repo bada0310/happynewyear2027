@@ -19,8 +19,8 @@ const CONFIG = {
   MIDNIGHT: "2027-01-01T00:00:00+09:00",
   // 하늘에 그려질 글자
   YEAR: "2027",
-  // 방문자에게 '미리보기' 버튼을 숨기려면 false
-  SHOW_PREVIEW: true
+  // true로 바꾸면 방문자 모두에게 '미리보기' 버튼이 보여요. (관리자 주소 #save 에서는 항상 보임)
+  SHOW_PREVIEW: false
 };
 </script>
 <!-- ====================================================== -->
@@ -137,7 +137,7 @@ body.open #all,body.open #sound{display:none}
   <button class="main" id="write" hidden>소원 쏘아 올리기</button>
   <button id="all" hidden>소원 모아보기</button>
   <button id="sound" aria-pressed="false">소리 켜기</button>
-  <button id="preview">미리보기</button>
+  <button id="preview" hidden>미리보기</button>
 </div>
 
 <style>
@@ -163,7 +163,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a
 
 /* ---------- 소원 저장소 ---------- */
 const wishes=new Map(); let lastKey='', mine=[], own=[], loaded=false;
-try{own=(JSON.parse(localStorage.getItem('wish-own'))||[]).filter(w=>w&&w.id&&w.w);mine=own.map(w=>w.id)}catch{}
+try{own=(JSON.parse(localStorage.getItem('wish-own'))||[]).filter(w=>w&&w.id&&w.w);/* 저장소 연결 전에 시험으로 적은 글은 버림 */if(DB)own=own.filter(w=>!String(w.id).startsWith('local'));mine=own.map(w=>w.id)}catch{}
 const valid=v=>v&&typeof v.n==='string'&&typeof v.w==='string'&&v.w.trim();
 function take(id,v,live){
   if(id>lastKey)lastKey=id;
@@ -245,7 +245,7 @@ function launch(x,y,color,done){
 function yearBurst(){
   if(calm)return;
   if(G){
-    bigText(CONFIG.YEAR,Math.min(W*.4,H*.46,420),H*.36,{c:'#ffb52e',c2:'#ff3b6b',hold:3.6,pop:0,style:1,size:W<720?3.4:4.8,R:Math.min(W,H)*.1,R2:Math.min(W,H)*.09,fall:H*.42,melt:.9,life:5.2,tail:1.9,sw:.68,stars:260,budget:1040},W<720?4500:8000);
+    bigText(CONFIG.YEAR,Math.min(W*.4,H*.46,420),H*.36,{c:'#ffb52e',c2:'#ff3b6b',hold:3.6,pop:0,style:1,size:W<720?3.4:4.8,R:Math.min(W,H)*.1,R2:Math.min(W,H)*.09,fall:H*.46,melt:.9,life:5.6,tail:2.1,sw:.68,stars:260,budget:1040},W<720?4500:8000);
     setTimeout(()=>{if(phase==='show'&&G){G.flash(W*.33,H*.36,'#ffb52e',.9);G.flash(W*.67,H*.36,'#ff3b6b',.9);boom();setTimeout(()=>boom(),160)}},3600);
     G.flash(W/2,H*.36,'#ffb52e',1.1);boom();setTimeout(()=>G?.fans('#ff4f7d'),500);setTimeout(()=>G?.fans('#ffd27a'),2600);
     setTimeout(()=>{if(phase==='show'&&G)G.giant(G.world(W/2,H*.36,0))},5000);setTimeout(()=>{if(phase==='show')G?.fans('#ffd27a')},8300);return;
@@ -416,6 +416,7 @@ function make3D(){
     if(kind==='mum')play('mum',{at,R,c:AMBER,c2:c,sw:.3,life:rnd(2,3.6),trail:rnd(.18,.6),g:9,size:1.35,dim,crack:.6});
     if(kind==='peony')play('peony',{at,R,c,c2,sw:Math.random()<.5?.42:2,life:3,trail:.22,g:10,size:1.3,dim,crack:1});
     /* 짧게 반짝하고 사라지는 불꽃 */
+    if(kind==='num')play('peony',{at,R:R*1.12,c,c2:c.clone().lerp(rgb('#ffffff'),.25),sw:.4,life:1.75,trail:.13,g:5,size:.95,dim:dim*.9,crack:1});
     if(kind==='pop')play('peony',{at,R:R*rnd(.55,.8),c,c2,sw:.35,life:rnd(1.2,1.7),trail:.1,g:4,size:1.25,dim,crack:1});
     if(kind==='willow')play('willow',{at,R:R*.92,c:GOLD,life:rnd(3.6,5.4),trail:rnd(.7,1.4),g:19,size:.8,dim,crack:1});
     /* 야에신(여러 겹 중심) 금빛 국화 */
@@ -467,11 +468,11 @@ function make3D(){
       vA=1.3*(.7+.3*sin(uTime*9.+a))*(1.+1.6*exp(-uT*uV*3.)+.5*step(.0001,x)*exp(-y*5.))*(1.-smoothstep(go,go+.25,x));}`;
   /* 글자마다 터지는 폭죽: 배경 폭죽과 같은 순서로 타고 꺼짐 */
   const TS=`attribute vec2 to,cc;attribute float seed,ord,lag,side;uniform float uS2,uR2,uLf,uTr,uSw,uFall,uDl,uDm,uSt,uRnd;float S,gL,gT;varying float vS;${TH}
-    vec2 P(float x,float l){float t=max(0.,x-l*uTr*gT),k=2.8,e=1.-exp(-k*t);vec2 d=vec2(position.x,-position.y);d.y*=mix(1.,d.y<0.?.55:.8,S);return mix(to,cc,(1.-step(.1,S))*.8*(1.-exp(-9.*t)))+d*uR2*mix(2.7,1.,S)*e+vec2(0.,uFall*mix(.26,1.,S)*(.8+.4*h(seed*23.))*(t-e/k)/k);}
+    vec2 P(float x,float l){float t=max(0.,x-l*uTr*gT),k=2.8,e=1.-exp(-k*t);vec2 d=vec2(position.x,-position.y);d.y*=mix(1.,d.y<0.?.55:.8,S);return to+d*uR2*mix(2.7,1.,S)*e+vec2(0.,uFall*mix(.26,1.,S)*(.8+.4*h(seed*23.))*(t-e/k)/k);}
     vec4 C(vec2 p){return vec4(p.x/uRes.x*2.-1.,1.-p.y/uRes.y*2.,0.,1.);}
     void main(){
-      float q=uSt>=0.?uSt:h(floor(ord*997.)*1.7+uRnd);S=q<.4?0.:q<.68?.42:1.;gL=uLf*mix(.42,1.,S);gT=mix(.2,1.,S)*(.25+1.05*h(seed*31.));float sw=mix(.3,uSw,S);
-      float x=uT-uHold-ord*uPop-uDl*seed*mix(.4,1.,S),n=x/gL,li=gL*(.34+.66*h(seed*5.+.3)),al=1.-smoothstep(li-.28,li,x);vS=side;gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vA=0.;vC=uCol;
+      float q=uSt>=0.?uSt:h(floor(ord*997.)*1.7+uRnd);S=q<.4?0.:q<.68?.42:1.;gL=uLf*mix(.42,1.,S);gT=mix(.2*(.25+1.05*h(seed*31.)),.8+.5*seed,S);float sw=mix(.3,uSw,S);
+      float x=uT-uHold-ord*uPop-uDl*seed*mix(.4,1.,S),n=x/gL,li=gL*(mix(.34,.6,S)+mix(.66,.4,S)*h(seed*5.+.3)),al=1.-smoothstep(li-.28,li,x);vS=side;gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vA=0.;vC=uCol;
       if(x<=0.||al<=0.)return;
       vec3 c=h(floor(ord*997.)+3.)>.5?uCol:uCol2,am=mix(c,vec3(1.,.56,.2),mix(.25,.85,S));float f=smoothstep(sw-.07,sw+.07,n);vec2 p=P(x,lag);
 #ifdef LINE
@@ -489,13 +490,13 @@ function make3D(){
     const set=(k,v,z)=>g.setAttribute(k,new T.Float32BufferAttribute(v,z));set('to',q.pts.flatMap(p=>[p[0],p[1]]),2);set('ord',q.pts.map(p=>p[2]),1);set('seed',q.pts.map(()=>Math.random()),1);set('position',new Array(n*3).fill(0),3);
     /* 글자마다 별을 고르게 나눠 줌 */
     const per=Math.max(14,Math.min(o.stars||120,(o.budget||1500)*lite/q.chars.length|0)),D=[],to=[],cc=[],ord=[];
-    by.forEach((ps,i)=>{const c=q.chars[i],b=Math.max(.5,c.h/top),m=Math.min(per,ps.length);if(m)dirs('',m).forEach((d,j)=>{D.push(d.map(v=>v*b));let q0=ps[j],bd=-1e9;for(let k=0;k<7;k++){const t=ps[Math.random()*ps.length|0],v=(t[0]-c.cx)*d[0]-(t[1]-c.cy)*d[1];if(v>bd){bd=v;q0=t}}to.push([q0[0],q0[1]]);cc.push([c.cx,c.cy]);ord.push([ps[j][2]])})});
-    const G2=starGeo(D,{to,cc,ord},16);
+    if(!o.plain)by.forEach((ps,i)=>{const c=q.chars[i],b=Math.max(.5,c.h/top),m=Math.min(per,ps.length);if(m)dirs('',m).forEach((d,j)=>{D.push(d.map(v=>v*b));let q0=ps[j],bd=-1e9;for(let k=0;k<7;k++){const t=ps[Math.random()*ps.length|0],v=(t[0]-c.cx)*d[0]-(t[1]-c.cy)*d[1];if(v>bd){bd=v;q0=t}}to.push([q0[0],q0[1]]);cc.push([c.cx,c.cy]);ord.push([ps[j][2]])})});
+    const G2=o.plain?null:starGeo(D,{to,cc,ord},16);
     const u={uTime:U.uTime,uRes:{value:new T.Vector2(W,H)},uPx:{value:dpr},uC0:{value:new T.Vector2(cx,cy)},uT:{value:0},uHold:{value:o.hold},uPop:{value:o.pop||0},uSz:{value:o.size},uS2:{value:Math.max(4.2,Math.min(9.5,o.R2*.042))},uR:{value:o.R},uR2:{value:o.R2},uV:{value:o.speed||1},uLf:{value:o.life||3.2},uTr:{value:o.tail||.5},uSw:{value:o.sw||.3},uFall:{value:o.fall},uDm:{value:o.dim||1},uSt:{value:o.style??-1},uRnd:{value:Math.random()*50},uDl:{value:o.melt??.35},uCol:{value:rgb(o.c)},uCol2:{value:rgb(o.c2||o.c)}};
     const mat=(vs,fs,x={})=>new T.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:fs,...x,...blend});
-    const parts=[new T.Points(g,mat(TV,FRAG)),new T.Mesh(G2.line,mat(TS,LFRAG,{defines:{LINE:1},side:T.DoubleSide})),new T.Points(G2.head,mat(TS,FRAG))];
+    const parts=[new T.Points(g,mat(TV,FRAG))];if(G2)parts.push(new T.Mesh(G2.line,mat(TS,LFRAG,{defines:{LINE:1},side:T.DoubleSide})),new T.Points(G2.head,mat(TS,FRAG)));
     for(const m of parts){m.frustumCulled=false;m.renderOrder=5;sc.add(m)}
-    texts.push({u,parts,end:o.hold+(o.pop||0)+(o.life||3.2)+(o.melt??.35)});
+    texts.push({u,parts,end:o.hold+(o.pop||0)+(o.plain?.6:(o.life||3.2)+(o.melt??.35))});
   }
   const flash=(x,y,c,k)=>{lights.push({at:world(x,y,0),c:rgb(c),t:0,k});if(lights.length>6)lights.shift()};
 
@@ -575,9 +576,11 @@ const NC=['#ff5a8c','#ffb52e','#35c9ff','#a45cff','#35ffa4'];
 function countBurst(n,ghost){
 
   const y=H*.37,m=Math.min(W,H),c=NC[n%5],c2=NC[(n+1)%5];
-  bigText(String(n),Math.min(W*.78,H*.5),y,{c,c2,hold:ghost?0:.56,pop:0,melt:.08,size:ghost?0:W<720?3.2:4.2,R:m*.12,R2:Math.min(W*.43,H*.29)/2.7,fall:H*.3,speed:2.6,life:3.7,tail:1,sw:.6,stars:n>9?170:300,budget:360,dim:1.1,style:0},W<720?3400:5200);
-  G.flash(W/2,y,c,.6);boom(ghost?1:.5);if(ghost)return;
-  setTimeout(()=>{if(phase!=='wait'&&G){G.flash(W/2,y,c,.8);boom()}},560);
+  if(ghost)return G.shell(G.world(W/2,y,0),c,1,1,'num');
+  bigText(String(n),Math.min(W*.78,H*.5),y,{c,c2,hold:.6,melt:.05,plain:1,size:W<720?3.2:4.2,R:m*.12,R2:1,fall:0,speed:2.6},W<720?3400:5200);
+  G.flash(W/2,y,c,.3);
+  /* 숫자 자리에서 배경과 똑같은 둥근 폭죽이 터짐 */
+  setTimeout(()=>{if(phase!=='wait'&&G)G.shell(G.world(W/2,y,0),c,1,1,'num')},600);
   /* 다음 숫자가 될 불꽃이 강에서 올라감 */
   setTimeout(()=>{if(phase==='count')G?.rise(G.world(W/2,y,0),()=>{},.72)},270);
   if(n===3||n===1)G.fans(c);
@@ -626,10 +629,18 @@ function showWish(slot,n,w=deck.shift()){
       if(my!==run||!G)return el.remove();
       const c=pick(SC),q=sampleText(el,L>80?7000:L>25?5500:4500),fs=parseFloat(el.style.fontSize),b=el.getBoundingClientRect();
       G.shell(at,c,1);el.append(q.img);el.classList.add('art');
-      G.text(q,cx,cy,{c:SC[COLORS.indexOf(color)]||c,c2:c,hold:hold/1000,pop:0,...pick([{style:0},{style:0},{style:.5},{style:1},{style:-1},{style:-1}]),life:4.6,tail:1.7,sw:.66,stars:80,dim:.85,size:L>60?2.1:3,R:Math.min(W,H)*.08,R2:fs*(L>60?.7:1)*rnd(.8,1.7),fall:Math.min(H*.44,L>60?260:360)*rnd(.55,1.05),melt:.5,budget:1900});
+      const way=pick(['ball','ball','balls','balls','long','mid']),plain=way==='ball'||way==='balls';
+      G.text(q,cx,cy,{plain,c:SC[COLORS.indexOf(color)]||c,c2:c,hold:hold/1000,pop:0,style:way==='long'?1:.5,life:4.6,tail:1.7,sw:.66,stars:80,dim:.85,size:L>60?2.1:3,R:Math.min(W,H)*.08,R2:fs*(L>60?.7:1)*rnd(.8,1.7),fall:Math.min(H*.44,L>60?260:360)*rnd(.55,1.05),melt:.5,budget:1900});
       setTimeout(()=>el.classList.add('on'),900);
       setTimeout(()=>{ /* 글자 전체가 한꺼번에 터짐 */
-        if(my!==run)return;el.classList.add('off');G?.flash(cx,cy,c,.9);boom();setTimeout(()=>boom(.6),140);setTimeout(()=>boom(.4),320);
+        if(my!==run)return;el.classList.add('off');if(!G)return;
+        if(way==='ball')return G.shell(at,c,rnd(.95,1.2),1,pick(['num','peony','mum','yae','willow','senrin']));
+        if(way==='balls'){ /* 글자 줄을 따라 작은 폭죽 여러 발 */
+          const n=Math.max(2,Math.min(5,Math.round(b.width/85))),kind=pick(['num','num','mum']);
+          for(let i=0;i<n;i++)setTimeout(()=>{if(my===run&&G)G.shell(G.world(b.left+b.width*(i+.5)/n,cy+rnd(-14,14),rnd(-6,6)),n%2&&i%2?color:pick(SC),.55,1,kind)},rnd(0,220));
+          return;
+        }
+        G.flash(cx,cy,c,.6);boom();setTimeout(()=>boom(.6),140);setTimeout(()=>boom(.4),320);
       },hold);
       setTimeout(()=>el.remove(),hold+pop+300);
       return;
@@ -645,7 +656,7 @@ function showWish(slot,n,w=deck.shift()){
 function setPhase(p){
   phase=p;body.classList.toggle('show',p==='show');body.classList.toggle('count',p==='count');
   $('write').hidden=p!=='show'||!!preview;$('all').hidden=(p!=='show'&&location.hash!=='#save')||!!preview;$('ten').hidden=p!=='count';
-  $('preview').hidden=!preview&&(p!=='wait'||!CONFIG.SHOW_PREVIEW);$('preview').textContent=preview?'미리보기 끝내기':'미리보기';
+  $('preview').hidden=!preview&&(p!=='wait'||!(CONFIG.SHOW_PREVIEW||location.hash==='#save'));$('preview').textContent=preview?'미리보기 끝내기':'미리보기';
   if(p!=='show')openForm(false);
 }
 function startShow(late){
@@ -706,6 +717,7 @@ $('all').onclick=()=>{
   $('dlg').showModal();
 };
 /* 주소 뒤에 #save 를 붙이면 운영자용 '파일로 받기'가 나와요 (엑셀에서 열리는 CSV) */
+addEventListener('hashchange',()=>location.reload());
 const saver=location.hash==='#save';$('csv').hidden=!saver;
 $('csv').onclick=async()=>{
   const b=$('csv');b.disabled=true;b.textContent='모으는 중';
