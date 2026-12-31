@@ -610,7 +610,7 @@ const myWishes=()=>own.filter(w=>wishes.has(w.id)||!loaded||wishes.size>=1000).s
 let solo=[],fresh=false,bigAt=0;
 function refill(first){
   const a=shuffle(source());
-  if(first){solo=myWishes();deck=a.filter(w=>!solo.some(o=>o.id===w.id))}else deck=a;
+  if(first){/* 관리자 주소에서는 내 소원을 먼저 띄우지 않고 모두 섞음 */solo=location.hash==='#save'&&!preview?[]:myWishes();deck=a.filter(w=>!solo.some(o=>o.id===w.id))}else deck=a;
 }
 function showWish(slot,n,w=deck.shift()){
   if(!w)return;
