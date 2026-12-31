@@ -668,16 +668,23 @@ function startShow(late){
   }else [.15,.85,.3,.7,.5].forEach((x,i)=>setTimeout(()=>burst(W*x,H*rnd(.14,.55),pick(COLORS),110,Math.min(W,H)*.6),i*380+150));
 }
 const two=n=>String(n).padStart(2,'0');let shown='',led=false;
+/* 자정이 지난 뒤 들어와도 카운트다운부터 보여줌 (3D 준비가 끝나면 5부터 시작, 최대 6초 기다림) */
+let goal=TARGET,intro=Date.now()>=TARGET,ready3D=false;const opened=performance.now();
 function step(){
-  const left=(preview||TARGET)-Date.now();
+  if(intro&&goal===TARGET&&!preview){
+    if(phase!=='count')setPhase('count');
+    if(!ready3D&&performance.now()-opened<6000)return;
+    goal=Date.now()+6200;led=false;
+  }
+  const left=(preview||goal)-Date.now(),short=preview||intro;
   if(left>0){
     const s=Math.ceil(left/1000);
     if(!preview&&DB&&left<refreshLead&&!refreshed){refreshed=true;pull(true).catch(()=>{})}
-    const lead=preview?5:10,want=s<=lead||preview?'count':'wait';if(phase!==want)setPhase(want);
+    const lead=short?5:10,want=s<=lead||short?'count':'wait';if(phase!==want)setPhase(want);
     /* 첫 숫자 앞에도 다른 숫자처럼 불꽃이 올라가 금빛 줄기로 흘러내림 */
     if(left<lead*1000+1060&&!led){led=true;if(left>lead*1000&&G&&!calm){G.rise(G.world(W/2,H*.37,0),()=>{},.72);setTimeout(()=>{if(G&&phase!=='show')countBurst(lead+1,true)},740)}}
-    const txt=s<=lead?String(s):preview?' ':`${two(s/3600|0)}:${two((s/60|0)%60)}:${two(s%60)}`;
-    if(txt!==shown){shown=txt;$(s<=lead||preview?'ten':'clock').textContent=txt;if(s<=lead&&G&&!calm)countBurst(s)}
+    const txt=s<=lead?String(s):short?' ':`${two(s/3600|0)}:${two((s/60|0)%60)}:${two(s%60)}`;
+    if(txt!==shown){shown=txt;$(s<=lead||short?'ten':'clock').textContent=txt;if(s<=lead&&G&&!calm)countBurst(s)}
     return;
   }
   if(phase!=='show')startShow(left<-8000);
@@ -761,9 +768,9 @@ document.addEventListener('pointerdown',e=>{
 });
 /* three.js를 못 불러오면 평면 폭죽으로 보여줘요 */
 (function load(urls){
-  if(!urls.length)return;
+  if(!urls.length){ready3D=true;return}
   const s=document.createElement('script');s.src=urls[0];s.onerror=()=>load(urls.slice(1));
-  s.onload=()=>{try{G=make3D();body.classList.add('g3')}catch(e){G=null;console.warn(e)}};
+  s.onload=()=>{try{G=make3D();body.classList.add('g3')}catch(e){G=null;console.warn(e)}ready3D=true};
   document.head.append(s);
 })(['https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js','https://unpkg.com/three@0.159.0/build/three.min.js']);
 body.classList.toggle('calm',calm);
