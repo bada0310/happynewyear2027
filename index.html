@@ -72,6 +72,7 @@ body.g3:not(.calm) .ten{visibility:hidden}
 <canvas id="gl" aria-hidden="true"></canvas>
 <div id="wishes" aria-live="off"></div>
 <div class="ten" id="ten" hidden></div>
+<div id="tap" hidden><b>화면을 누르면 시작해요</b><span>소리가 켜지고 카운트다운부터 나와요.<br>처음부터 다시 하려면 한 번 더 누르세요.</span></div>
 
 <style>
 main{position:relative;min-height:calc(100svh - 72px);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px clamp(24px,5vw,80px);align-items:end;max-width:1180px;margin:auto;padding:18svh max(20px,4vw) 16px}
@@ -105,6 +106,8 @@ body.show form{display:none;max-height:calc(100svh - 100px);overflow-y:auto;over
 body.count main,body.count .bar{visibility:hidden}
 @media(max-width:720px){main{grid-template-columns:minmax(0,1fr);padding:9svh 16px 84px;align-content:end;gap:20px}.clock{font-size:min(17vw,80px)}form{padding:16px}textarea{height:98px}.bar button{padding-inline:12px;font-size:15px}body:not(.show):not(.count) main{min-height:0;padding:max(7svh,54px) 16px 6px}}
 body:not(.show):not(.count) .bar{position:relative}
+body.rec .bar,body.rec main,body.rec .note{display:none!important}body.rec.playing{cursor:none}
+#tap{position:fixed;inset:0;z-index:9;display:grid;place-content:center;text-align:center;font-size:20px;line-height:1.7;padding:20px;cursor:pointer}#tap b{font-size:28px;font-weight:400}
 body.open #all,body.open #sound,body.open #run15,body.run .bar,body.run main{display:none}
 </style>
 <p class="note" id="note" hidden>저장소 연결 전: 이 기기에서만 보여요</p>
@@ -155,6 +158,8 @@ dialog li b{display:block;font-size:14px;color:#a80f3c}
 <script>
 {
 const $=i=>document.getElementById(i), body=document.body;
+/* #save 관리자 화면, #rec 녹화 전용 화면(버튼 없음) */
+const REC=location.hash==='#rec',ADMIN=REC||location.hash==='#save';if(REC)body.classList.add('rec');
 const TARGET=Date.parse(CONFIG.MIDNIGHT), DB=CONFIG.DB_URL.trim().replace(/\/+$/,'');
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const SC=['#ff2f5e','#ffb02e','#2ec0ff','#9a4dff','#2effa0','#ff6a1f','#ff4fd0'];
@@ -249,7 +254,7 @@ function yearBurst(){
     bigText(CONFIG.YEAR,Math.min(W*.4,H*.46,420),H*.36,{c:'#ffb52e',c2:'#ff3b6b',hold:3.6,pop:0,style:1,size:W<720?3.4:4.8,R:Math.min(W,H)*.1,R2:Math.min(W,H)*.09,fall:H*.46,melt:.9,life:5.6,tail:2.1,sw:.68,stars:260,budget:1040},W<720?4500:8000);
     setTimeout(()=>{if(phase==='show'&&G){G.flash(W*.33,H*.36,'#ffb52e',.9);G.flash(W*.67,H*.36,'#ff3b6b',.9);boom();setTimeout(()=>boom(),160)}},3600);
     G.flash(W/2,H*.36,'#ffb52e',1.1);boom();setTimeout(()=>G?.fans('#ff4f7d'),500);setTimeout(()=>G?.fans('#ffd27a'),2600);
-    if(location.hash!=='#save'||preview)setTimeout(()=>{if(phase==='show'&&G)G.giant(G.world(W/2,H*.36,0))},5000);setTimeout(()=>{if(phase==='show')G?.fans('#ffd27a')},8300);return;
+    if(!ADMIN||preview)setTimeout(()=>{if(phase==='show'&&G)G.giant(G.world(W/2,H*.36,0))},5000);setTimeout(()=>{if(phase==='show')G?.fans('#ffd27a')},8300);return;
   }
   const o=document.createElement('canvas'),w=Math.min(W*.92,1000),h=w*.42;o.width=w;o.height=h;
   const c=o.getContext('2d',{willReadFrequently:true});c.font=`700 ${w*.37}px Hahmlet,serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(CONFIG.YEAR,w/2,h/2);
@@ -599,11 +604,12 @@ function countBurst(n,ghost){
 
 /* ---------- 소리 ---------- */
 let ac=null,noise=null,snd=false,lastBoom=0;
-$('sound').onclick=()=>{
-  snd=!snd;$('sound').textContent=snd?'소리 끄기':'소리 켜기';$('sound').setAttribute('aria-pressed',snd);
+function setSound(on,quiet){
+  snd=on;$('sound').textContent=snd?'소리 끄기':'소리 켜기';$('sound').setAttribute('aria-pressed',snd);
   if(!ac)try{ac=new(window.AudioContext||webkitAudioContext)();noise=ac.createBuffer(1,ac.sampleRate*1.6,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/ac.sampleRate*4)}catch{ac=null}
-  ac?.resume();if(snd)boom();
-};
+  ac?.resume();if(snd&&!quiet)boom();
+}
+$('sound').onclick=()=>setSound(!snd);
 function boom(vol=1){
   if(!snd||!ac||ac.currentTime-lastBoom<.12)return;lastBoom=ac.currentTime;
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain();s.buffer=noise;s.playbackRate.value=rnd(.6,1.1);
@@ -620,7 +626,7 @@ const myWishes=()=>own.filter(w=>wishes.has(w.id)||!loaded||wishes.size>=1000).s
 let solo=[],fresh=false,bigAt=0;
 function refill(first){
   const a=shuffle(source());
-  if(first){/* 관리자 주소에서는 내 소원을 먼저 띄우지 않고 모두 섞음 */solo=location.hash==='#save'&&!preview?[]:myWishes();deck=a.filter(w=>!solo.some(o=>o.id===w.id))}else deck=a;
+  if(first){/* 관리자 주소에서는 내 소원을 먼저 띄우지 않고 모두 섞음 */solo=ADMIN&&!preview?[]:myWishes();deck=a.filter(w=>!solo.some(o=>o.id===w.id))}else deck=a;
 }
 function showWish(slot,n,w=deck.shift()){
   if(!w)return;
@@ -669,10 +675,10 @@ function runAll(){
   clearSky();setPhase('show');fresh=false;running=true;body.classList.add('run');
   const all=shuffle([...wishes.values()]),waves=Math.max(3,Math.min(7,Math.ceil(all.length/25))),dur=RUN/waves,my=run,per=Math.ceil(all.length/waves);
   for(let i=0;i<waves;i++)setTimeout(()=>{if(my===run)wave(all.slice(i*per,(i+1)*per),dur)},i*dur);
-  setTimeout(()=>{ /* 마무리: 거대한 금빛 폭죽 뒤 평소처럼 */
+  setTimeout(()=>{ /* 마무리: 거대한 금빛 폭죽 뒤 다시 처음부터 */
     if(my!==run)return;running=false;body.classList.remove('run');const t=performance.now();
-    if(G&&!calm){G.giant(G.world(W/2,H*.34,0));showAt=t+7500;bigAt=t+60000}else showAt=t+800;
-    fresh=true;slots=[];
+    if(G&&!calm){G.giant(G.world(W/2,H*.34,0));showAt=t+9000;bigAt=t+60000}else showAt=t+800;
+    fresh=true;ranOnce=false;slots=[]; /* 관리자 화면에서는 버튼 없이 계속 반복 */
   },RUN+100);
 }
 /* 글자 크기를 줄여 가며 한 번에 전부 겹치지 않게 배치 */
@@ -704,16 +710,16 @@ function wave(list,dur){
   });
 }
 function setPhase(p){
-  $('run15').hidden=location.hash!=='#save'||p!=='show'||!!preview;
+  $('run15').hidden=!ADMIN||p!=='show'||!!preview;
   phase=p;body.classList.toggle('show',p==='show');body.classList.toggle('count',p==='count');
-  $('write').hidden=p!=='show'||!!preview;$('all').hidden=(p!=='show'&&location.hash!=='#save')||!!preview;$('ten').hidden=p!=='count';
-  $('preview').hidden=!preview&&(p!=='wait'||!(CONFIG.SHOW_PREVIEW||location.hash==='#save'));$('preview').textContent=preview?'미리보기 끝내기':'미리보기';
+  $('write').hidden=p!=='show'||!!preview;$('all').hidden=(p!=='show'&&!ADMIN)||!!preview;$('ten').hidden=p!=='count';
+  $('preview').hidden=!preview&&(p!=='wait'||!(CONFIG.SHOW_PREVIEW||ADMIN));$('preview').textContent=preview?'미리보기 끝내기':'미리보기';
   if(p!=='show')openForm(false);
 }
 function startShow(late){
   setPhase('show');fresh=true;slots=[];const t=performance.now();
   if(late){showAt=t+400;bigAt=t+30000;return}
-  yearBurst();showAt=t+(calm?0:G?(location.hash==='#save'&&!preview?7200:14500):5200);bigAt=t+60000;
+  yearBurst();showAt=t+(calm?0:G?(ADMIN&&!preview?7200:14500):5200);bigAt=t+60000;
   if(G&&!calm){
     for(let i=0;i<8;i++)setTimeout(()=>{if(phase!=='show'||!G)return;const at=G.world(W*(i%2?rnd(.62,.94):rnd(.06,.38)),H*rnd(.07,.2),rnd(-80,-45));G.rise(at,()=>G?.shell(at,pick(SC),rnd(.85,1.1),.75),1)},i*520);
   }else [.15,.85,.3,.7,.5].forEach((x,i)=>setTimeout(()=>burst(W*x,H*rnd(.14,.55),pick(COLORS),110,Math.min(W,H)*.6),i*380+150));
@@ -721,7 +727,18 @@ function startShow(late){
 const two=n=>String(n).padStart(2,'0');let shown='',led=false;
 /* 자정이 지난 뒤 들어와도 카운트다운부터 보여줌 (3D 준비가 끝나면 5부터 시작, 최대 6초 기다림) */
 let goal=TARGET,intro=Date.now()>=TARGET,ready3D=false;const opened=performance.now();
+let recOn=false;
+function recStart(){
+  if(!ready3D)return;
+  setSound(true,true);clearSky();running=false;ranOnce=false;body.classList.remove('run');$('tap').hidden=true;body.classList.add('playing');
+  recOn=true;intro=true;led=false;goal=Date.now()+7200;setPhase('count'); /* 1초쯤 빈 하늘 뒤 시작: 편집하기 쉽게 */
+}
+if(REC){
+  $('tap').hidden=false;addEventListener('click',recStart);
+  addEventListener('keydown',e=>{if(!e.repeat&&(e.code==='Space'||e.code==='Enter')){e.preventDefault();recStart()}});
+}
 function step(){
+  if(REC&&!recOn){if(phase!=='count')setPhase('count');return}
   if(intro&&goal===TARGET&&!preview){
     if(phase!=='count')setPhase('count');
     if(!ready3D&&performance.now()-opened<6000)return;
@@ -741,7 +758,7 @@ function step(){
   if(phase!=='show')startShow(left<-8000);
   if(running)return;
   const t=performance.now();if(t<showAt)return;
-  if(fresh){if(DB&&!loaded&&t<showAt+5000)return;fresh=false;if(location.hash==='#save'&&!preview&&!ranOnce&&wishes.size){ranOnce=true;runAll();return}refill(true)}
+  if(fresh){if(DB&&!loaded&&t<showAt+5000)return;fresh=false;if(ADMIN&&!preview&&!ranOnce&&wishes.size){ranOnce=true;runAll();return}refill(true)}
   const n=W<720?1:W<1150?2:3;
   /* 내 소원을 화면 가운데에 혼자 먼저 보여줘요 */
   if(solo.length||slots.solo){
@@ -778,7 +795,7 @@ $('all').onclick=()=>{
 };
 /* 주소 뒤에 #save 를 붙이면 운영자용 '파일로 받기'가 나와요 (엑셀에서 열리는 CSV) */
 addEventListener('hashchange',()=>location.reload());
-const saver=location.hash==='#save';$('csv').hidden=!saver;
+const saver=ADMIN;$('csv').hidden=!saver;
 $('csv').onclick=async()=>{
   const b=$('csv');b.disabled=true;b.textContent='모으는 중';
   try{
@@ -816,7 +833,7 @@ if(!DB){
 }else poll();
 /* 자정 뒤에는 하늘을 누르면 그 자리에서 폭죽이 터져요 */
 document.addEventListener('pointerdown',e=>{
-  if(phase!=='show'||running||!G||calm||e.target.closest('button,form,dialog,.bar'))return;
+  if(REC||phase!=='show'||running||!G||calm||e.target.closest('button,form,dialog,.bar'))return;
   const y=Math.min(e.clientY,H*.62),at=G.world(e.clientX,y,rnd(-25,5));G.rise(at,()=>G?.shell(at,pick(SC),rnd(.7,1)),.7);
 });
 /* three.js를 못 불러오면 평면 폭죽으로 보여줘요 */
