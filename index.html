@@ -105,7 +105,7 @@ body.show form{display:none;max-height:calc(100svh - 100px);overflow-y:auto;over
 body.count main,body.count .bar{visibility:hidden}
 @media(max-width:720px){main{grid-template-columns:minmax(0,1fr);padding:9svh 16px 84px;align-content:end;gap:20px}.clock{font-size:min(17vw,80px)}form{padding:16px}textarea{height:98px}.bar button{padding-inline:12px;font-size:15px}body:not(.show):not(.count) main{min-height:0;padding:max(7svh,54px) 16px 6px}}
 body:not(.show):not(.count) .bar{position:relative}
-body.open #all,body.open #sound{display:none}
+body.open #all,body.open #sound,body.open #run15,body.run .bar,body.run main{display:none}
 </style>
 <p class="note" id="note" hidden>저장소 연결 전: 이 기기에서만 보여요</p>
 <main>
@@ -138,6 +138,7 @@ body.open #all,body.open #sound{display:none}
   <button id="all" hidden>소원 모아보기</button>
   <button id="sound" aria-pressed="false">소리 켜기</button>
   <button id="preview" hidden>미리보기</button>
+  <button id="run15" hidden>15초에 모두 보기</button>
 </div>
 
 <style>
@@ -248,7 +249,7 @@ function yearBurst(){
     bigText(CONFIG.YEAR,Math.min(W*.4,H*.46,420),H*.36,{c:'#ffb52e',c2:'#ff3b6b',hold:3.6,pop:0,style:1,size:W<720?3.4:4.8,R:Math.min(W,H)*.1,R2:Math.min(W,H)*.09,fall:H*.46,melt:.9,life:5.6,tail:2.1,sw:.68,stars:260,budget:1040},W<720?4500:8000);
     setTimeout(()=>{if(phase==='show'&&G){G.flash(W*.33,H*.36,'#ffb52e',.9);G.flash(W*.67,H*.36,'#ff3b6b',.9);boom();setTimeout(()=>boom(),160)}},3600);
     G.flash(W/2,H*.36,'#ffb52e',1.1);boom();setTimeout(()=>G?.fans('#ff4f7d'),500);setTimeout(()=>G?.fans('#ffd27a'),2600);
-    setTimeout(()=>{if(phase==='show'&&G)G.giant(G.world(W/2,H*.36,0))},5000);setTimeout(()=>{if(phase==='show')G?.fans('#ffd27a')},8300);return;
+    if(location.hash!=='#save'||preview)setTimeout(()=>{if(phase==='show'&&G)G.giant(G.world(W/2,H*.36,0))},5000);setTimeout(()=>{if(phase==='show')G?.fans('#ffd27a')},8300);return;
   }
   const o=document.createElement('canvas'),w=Math.min(W*.92,1000),h=w*.42;o.width=w;o.height=h;
   const c=o.getContext('2d',{willReadFrequently:true});c.font=`700 ${w*.37}px Hahmlet,serif`;c.textAlign='center';c.textBaseline='middle';c.fillText(CONFIG.YEAR,w/2,h/2);
@@ -292,7 +293,9 @@ let G=null;
 function make3D(){
   const T=THREE,el=$('gl'),TAU=Math.PI*2,FOV=55,TAN=Math.tan(FOV*Math.PI/360),D=90;
   const rn=new T.WebGLRenderer({canvas:el,antialias:false,alpha:false,powerPreference:'high-performance'});
-  rn.autoClear=true;let dpr=Math.min(devicePixelRatio||1,2);
+  rn.autoClear=true;let quality=1,dpr=1;
+  /* 화면이 커도 그리는 양은 일정하게 (약 200만 화소까지) */
+  const fit=()=>dpr=Math.max(.6,Math.min(devicePixelRatio||1,2,Math.sqrt(2.1e6/(W*H)))*quality);
   const sc=new T.Scene(),cam=new T.PerspectiveCamera(FOV,1,1,600);let clock=0,hw=40,hh=TAN*D,horizon=-.55;
   const rgb=h=>{const n=parseInt(h.slice(1),16);return new T.Vector3((n>>16)/255,(n>>8&255)/255,(n&255)/255)};
   const U={uTime:{value:0},uPx:{value:1},uRes:{value:new T.Vector2(1,1)}};
@@ -364,12 +367,17 @@ function make3D(){
   const SEG=8;
   /* dirs: [[x,y,z],...] 로 선(리본)과 끝점 도형을 만듦. extra: 별마다 붙는 추가 값 */
   function starGeo(dirs,extra={},SG=SEG){
-    const A={position:[],lag:[],seed:[],side:[]},B={position:[],lag:[],seed:[],side:[]},I=[],size={position:3};for(const k in extra){A[k]=[];B[k]=[];size[k]=extra[k][0].length}
-    dirs.forEach((d,i)=>{const s=Math.random(),v0=A.lag.length;
-      const put=(O,l,e)=>{O.position.push(...d);O.lag.push(l);O.seed.push(s);O.side.push(e);for(const k in extra)O[k].push(...extra[k][i])};
-      put(B,0,0);for(let j=0;j<=SG;j++){put(A,j/SG,-1);put(A,j/SG,1);if(j<SG){const v=v0+j*2;I.push(v,v+1,v+2,v+1,v+3,v+2)}}});
-    const mk=O=>{const g=new T.BufferGeometry();for(const k in O)g.setAttribute(k,new T.Float32BufferAttribute(O[k],size[k]||1));return g};
-    const line=mk(A);line.setIndex(I);return{line,head:mk(B)};
+    const n=dirs.length,row=(SG+1)*2,nv=n*row,keys=Object.keys(extra),z={};
+    const mk=v=>{const O={position:new Float32Array(v*3),lag:new Float32Array(v),seed:new Float32Array(v),side:new Float32Array(v)};for(const k of keys){z[k]=extra[k][0]?.length||1;O[k]=new Float32Array(v*z[k])}return O};
+    const A=mk(nv),B=mk(n),I=new(nv>65535?Uint32Array:Uint16Array)(n*SG*6);let q=0;
+    for(let i=0;i<n;i++){
+      const d=dirs[i],s=Math.random();
+      B.position.set(d,i*3);B.seed[i]=s;for(const k of keys)B[k].set(extra[k][i],i*z[k]);
+      for(let j=0;j<row;j++){const v=i*row+j;A.position[v*3]=d[0];A.position[v*3+1]=d[1];A.position[v*3+2]=d[2];A.lag[v]=(j>>1)/SG;A.seed[v]=s;A.side[v]=j&1?1:-1;for(const k of keys){const e=extra[k][i],w=z[k];for(let m=0;m<w;m++)A[k][v*w+m]=e[m]}}
+      for(let j=0;j<SG;j++){const v=i*row+j*2;I[q++]=v;I[q++]=v+1;I[q++]=v+2;I[q++]=v+1;I[q++]=v+3;I[q++]=v+2}
+    }
+    const geo=O=>{const g=new T.BufferGeometry();for(const k in O)g.setAttribute(k,new T.BufferAttribute(O[k],k==='position'?3:z[k]||1));return g};
+    const line=geo(A);line.setIndex(new T.BufferAttribute(I,1));return{line,head:geo(B)};
   }
   function dirs(kind,n){
     return Array.from({length:n},(_,i)=>{
@@ -487,7 +495,7 @@ function make3D(){
   function text(q,cx,cy,o){
     if(calm||!q.pts.length)return;
     const n=q.pts.length,by=q.chars.map(()=>[]),g=new T.BufferGeometry(),top=Math.max(...q.chars.map(c=>c.h));q.pts.forEach(p=>by[p[3]].push(p));
-    const set=(k,v,z)=>g.setAttribute(k,new T.Float32BufferAttribute(v,z));set('to',q.pts.flatMap(p=>[p[0],p[1]]),2);set('ord',q.pts.map(p=>p[2]),1);set('seed',q.pts.map(()=>Math.random()),1);set('position',new Array(n*3).fill(0),3);
+    const to0=new Float32Array(n*2),o0=new Float32Array(n),s0=new Float32Array(n);for(let i=0;i<n;i++){const p=q.pts[i];to0[i*2]=p[0];to0[i*2+1]=p[1];o0[i]=p[2];s0[i]=Math.random()}for(const[k,v,z]of[['to',to0,2],['ord',o0,1],['seed',s0,1],['position',new Float32Array(n*3),3]])g.setAttribute(k,new T.BufferAttribute(v,z));
     /* 글자마다 별을 고르게 나눠 줌 */
     const per=Math.max(14,Math.min(o.stars||120,(o.budget||1500)*lite/q.chars.length|0)),D=[],to=[],cc=[],ord=[];
     if(!o.plain)by.forEach((ps,i)=>{const c=q.chars[i],b=Math.max(.5,c.h/top),m=Math.min(per,ps.length);if(m)dirs('',m).forEach((d,j)=>{D.push(d.map(v=>v*b));let q0=ps[j],bd=-1e9;for(let k=0;k<7;k++){const t=ps[Math.random()*ps.length|0],v=(t[0]-c.cx)*d[0]-(t[1]-c.cy)*d[1];if(v>bd){bd=v;q0=t}}to.push([q0[0],q0[1]]);cc.push([c.cx,c.cy]);ord.push([ps[j][2]])})});
@@ -516,7 +524,7 @@ function make3D(){
   }
 
   function resize(){
-    rn.setPixelRatio(dpr);rn.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();hw=hh*W/H;lu.uHW.value=hw;
+    fit();rn.setPixelRatio(dpr);rn.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();hw=hh*W/H;lu.uHW.value=hw;
     U.uRes.value.set(W*dpr,H*dpr);U.uPx.value=H*dpr/(2*TAN);look();
   }
   const v=new T.Vector3();let mx=0,tx=0;
@@ -534,7 +542,7 @@ function make3D(){
     while(lights[0]&&lights[0].t>5)lights.shift();
     for(let i=texts.length-1;i>=0;i--){const m=texts[i],u=m.u;u.uT.value+=dt;if(u.uT.value>m.end){for(const p of m.parts){sc.remove(p);p.geometry.dispose()}texts.splice(i,1)}}
     rn.render(sc,cam);
-    if(phase==='show'&&dpr>1){slow+=dt;if(++frames===90){if(slow/90>.03){dpr=Math.max(1,dpr-.5);resize()}slow=frames=0}}
+    if(phase!=='wait'&&!document.hidden){slow+=dt;if(++frames===40){if(slow/40>.024&&quality>.55){quality*=.82;resize()}slow=frames=0}}
   }
   el.addEventListener('webglcontextlost',e=>{e.preventDefault();G=null;body.classList.remove('g3')});
   resize();
@@ -544,33 +552,35 @@ function make3D(){
   return{frame,resize,shell,world,rise,text,flash,fans,giant,clear,resync:()=>{ln=-1}};
 }
 /* 글자를 그려서 [x, y, 글자순서 0~1] 점과 선명한 글자 그림을 함께 만듦 */
-function sampleText(el,max){
-  const r=el.getBoundingClientRect(),o=document.createElement('canvas'),s=2,M=30,R=document.createRange(),chars=[];
-  o.width=Math.ceil((r.width+M*2)*s);o.height=Math.ceil((r.height+M*2)*s);
-  const c=o.getContext('2d',{willReadFrequently:true});c.scale(s,s);c.textBaseline='middle';
+const probe=document.createElement('canvas'),pc=probe.getContext('2d',{willReadFrequently:true});
+function sampleText(el,max,noImg){
+  const r=el.getBoundingClientRect(),M=30,R=document.createRange(),chars=[],w=r.width+M*2,h=r.height+M*2,pen=el.style.getPropertyValue('--c')||'#fff';
   const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
   for(let n;n=walk.nextNode();){
-    const f=getComputedStyle(n.parentNode),b=n.parentNode!==el;
-    for(let i=0;i<n.length;){const ch=String.fromCodePoint(n.data.codePointAt(i));R.setStart(n,i);R.setEnd(n,i+ch.length);const q=R.getBoundingClientRect();if(q.width&&ch.trim())chars.push({ch,x:q.left-r.left+M,y:(q.top+q.bottom)/2-r.top+M,w:q.width,h:q.height,font:`${f.fontWeight} ${f.fontSize} ${f.fontFamily}`,b});i+=ch.length}
+    const f=getComputedStyle(n.parentNode),b=n.parentNode!==el,font=`${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;
+    for(let i=0;i<n.length;){const ch=String.fromCodePoint(n.data.codePointAt(i));R.setStart(n,i);R.setEnd(n,i+ch.length);const q=R.getBoundingClientRect();if(q.width&&ch.trim())chars.push({ch,x:q.left-r.left+M,y:(q.top+q.bottom)/2-r.top+M,w:q.width,h:q.height,font,b});i+=ch.length}
   }
-  const p=[],put=()=>chars.forEach(q=>{c.font=q.font;c.fillStyle=q.b?el.style.getPropertyValue('--c'):'#fff';c.fillText(q.ch,q.x,q.y)});
-  put();const d=c.getImageData(0,0,o.width,o.height).data;
+  const put=c=>{c.textBaseline='middle';for(const q of chars){c.font=q.font;c.fillStyle=q.b?pen:'#fff';c.fillText(q.ch,q.x,q.y)}};
+  /* 점 뽑기: 큰 글자는 듬성듬성 읽어서 멈칫하지 않게 */
+  const big=chars.reduce((m,q)=>Math.max(m,q.h),0),s=big>90?1:2,step=big>90?2:big>30?2:1,p=[];
+  probe.width=Math.ceil(w*s);probe.height=Math.ceil(h*s);pc.scale(s,s);put(pc);const W2=probe.width,d=pc.getImageData(0,0,W2,probe.height).data;
   chars.forEach((q,i)=>{
-    const x1=Math.min(o.width,(q.x+q.w)*s),y1=Math.min(o.height,(q.y+q.h*.6)*s),k=chars.length>1?i/(chars.length-1):0;
-    for(let y=Math.max(0,(q.y-q.h*.6)*s|0);y<y1;y+=2)for(let x=Math.max(0,q.x*s|0);x<x1;x+=2)if(d[(y*o.width+x)*4+3]>110)p.push([r.left-M+x/s,r.top-M+y/s,k,i]);
+    const x1=Math.min(W2,(q.x+q.w)*s),y1=Math.min(probe.height,(q.y+q.h*.6)*s),k=chars.length>1?i/(chars.length-1):0;
+    for(let y=Math.max(0,(q.y-q.h*.6)*s|0);y<y1;y+=step)for(let x=Math.max(0,q.x*s|0);x<x1;x+=step)if(d[(y*W2+x)*4+3]>110)p.push([r.left-M+x/s+Math.random()*step/s,r.top-M+y/s+Math.random()*step/s,k,i]);
     q.cx=r.left-M+q.x+q.w/2;q.cy=r.top-M+q.y;
   });
-  c.clearRect(0,0,o.width,o.height);
-  if(chars.length>60){c.shadowColor='#06030f';c.shadowBlur=22;put();put()}
-  c.shadowColor=el.style.getPropertyValue('--c')||'#fff';c.shadowBlur=26;put();c.shadowBlur=8;put();
-  o.style.cssText=`position:absolute;left:${-M}px;top:${-M}px;width:${o.width/s}px;height:${o.height/s}px`;
-  const near=(a,b)=>a&&b&&Math.abs(a.y-b.y)<b.h*.5;
-  const erase=i=>{const q=chars[i],a=q.x-(near(chars[i-1],q)?0:M),b=q.x+q.w+(near(chars[i+1],q)?0:M);c.clearRect(a,q.y-q.h*.62,b-a,q.h*1.24);if(i===chars.length-1)c.clearRect(0,0,o.width,o.height);else if(!near(q,chars[i+1]))c.clearRect(0,0,o.width,q.y+q.h*.62)};
-  return{pts:shuffle(p).slice(0,max),img:o,n:chars.length,erase,chars};
+  let img=null;
+  if(!noImg){
+    const g=Math.min(2,Math.max(1,devicePixelRatio||1))*1.25;img=document.createElement('canvas');img.width=Math.ceil(w*g);img.height=Math.ceil(h*g);const c=img.getContext('2d');c.scale(g,g);
+    if(chars.length>60){c.shadowColor='#06030f';c.shadowBlur=18*g;put(c)}
+    c.shadowColor=pen;c.shadowBlur=11*g;put(c);if(chars.length<=60){c.shadowBlur=4*g;put(c)}
+    img.style.cssText=`position:absolute;left:${-M}px;top:${-M}px;width:${w}px;height:${h}px`;
+  }
+  return{pts:shuffle(p).slice(0,max),img,n:chars.length,chars};
 }
 function bigText(t,size,y,o,max){
   const e=document.createElement('div');e.textContent=t;e.style.cssText=`position:fixed;visibility:hidden;font:700 ${size}px/1 Hahmlet,serif;white-space:nowrap;left:50%;top:${y}px;transform:translate(-50%,-50%)`;
-  body.append(e);const q=sampleText(e,max);e.remove();G.text(q,W/2,y,o);
+  body.append(e);const q=sampleText(e,max,true);e.remove();G.text(q,W/2,y,o);
 }
 const NC=['#ff5a8c','#ffb52e','#35c9ff','#a45cff','#35ffa4'];
 function countBurst(n,ghost){
@@ -653,7 +663,48 @@ function showWish(slot,n,w=deck.shift()){
     setTimeout(()=>el.classList.add('off'),hold);setTimeout(()=>el.remove(),hold+1700);
   });
 }
+/* 관리자: 모든 소원을 15초 안에 나눠서 한꺼번에 띄움 */
+const RUN=15000;let running=false,ranOnce=false;
+function runAll(){
+  clearSky();setPhase('show');fresh=false;running=true;body.classList.add('run');
+  const all=shuffle([...wishes.values()]),waves=Math.max(3,Math.min(7,Math.ceil(all.length/25))),dur=RUN/waves,my=run,per=Math.ceil(all.length/waves);
+  for(let i=0;i<waves;i++)setTimeout(()=>{if(my===run)wave(all.slice(i*per,(i+1)*per),dur)},i*dur);
+  setTimeout(()=>{ /* 마무리: 거대한 금빛 폭죽 뒤 평소처럼 */
+    if(my!==run)return;running=false;body.classList.remove('run');const t=performance.now();
+    if(G&&!calm){G.giant(G.world(W/2,H*.34,0));showAt=t+7500;bigAt=t+60000}else showAt=t+800;
+    fresh=true;slots=[];
+  },RUN+100);
+}
+/* 글자 크기를 줄여 가며 한 번에 전부 겹치지 않게 배치 */
+function wave(list,dur){
+  const els=list.map(w=>{const el=document.createElement('div'),b=document.createElement('b');el.className='wish';el.textContent=w.w;b.textContent=w.n;b.style.cssText='font-size:.62em;margin-top:2px';el.append(b);el.style.setProperty('--c',pick(COLORS));$('wishes').append(el);return{el,L:w.w.length}});
+  let spots=null;
+  for(let k=1;k>.28&&!spots;k*=.93){
+    for(const{el,L}of els){el.style.fontSize=(L>120?18:L>60?21:L>25?27:32)*k+'px';el.style.maxWidth=Math.min(W-20,(L>60?460:330)*Math.max(k,.6))+'px'}
+    const m=els.map((e,i)=>({i,w:e.el.offsetWidth,h:e.el.offsetHeight})).sort((a,b)=>b.w*b.h-a.w*a.h);
+    for(let tries=0;tries<4&&!spots;tries++){
+      const put=[];
+      for(const q of m){let ok=null;
+        for(let j=0;j<160&&!ok;j++){const x=rnd(10,Math.max(10,W-q.w-10)),y=rnd(12,Math.max(12,H*.9-q.h));if(put.every(o=>x>o.x+o.w+12||x+q.w+12<o.x||y>o.y+o.h+8||y+q.h+8<o.y))ok={...q,x,y}}
+        if(!ok)break;put.push(ok)}
+      if(put.length===m.length)spots=put;
+    }
+  }
+  const my=run;(spots||els.map((e,i)=>({i,x:rnd(0,W*.6),y:rnd(0,H*.8),w:e.el.offsetWidth,h:e.el.offsetHeight}))).forEach(o=>{
+    const{el,L}=els[o.i],cx=o.x+o.w/2,cy=o.y+o.h/2,color=el.style.getPropertyValue('--c'),at0=rnd(0,Math.min(900,dur*.2)),end=dur-rnd(450,850);el.style.left=o.x+'px';el.style.top=o.y+'px';
+    setTimeout(()=>{
+      if(my!==run)return;
+      if(G&&!calm){
+        const at=G.world(cx,cy,rnd(-4,2)),c=SC[COLORS.indexOf(color)]||color,q=sampleText(el,L>60?1600:900);el.append(q.img);el.classList.add('art');
+        G.shell(at,c,.34,.5,'num');G.text(q,cx,cy,{plain:1,c:color,c2:c,hold:(end-at0)/1000,size:1.8,R:16,R2:1,fall:0,melt:.1,speed:2});
+        setTimeout(()=>el.classList.add('on'),380);
+      }else{burst(cx,cy,color,60,Math.min(W,H)*.2);el.classList.add('on')}
+    },at0);
+    setTimeout(()=>{if(my!==run)return;el.classList.add('off');if(G&&!calm)G.shell(G.world(cx,cy,rnd(-4,2)),pick(SC),rnd(.42,.62),.85,'num');else burst(cx,cy,color,60,Math.min(W,H)*.22);setTimeout(()=>el.remove(),400)},end);
+  });
+}
 function setPhase(p){
+  $('run15').hidden=location.hash!=='#save'||p!=='show'||!!preview;
   phase=p;body.classList.toggle('show',p==='show');body.classList.toggle('count',p==='count');
   $('write').hidden=p!=='show'||!!preview;$('all').hidden=(p!=='show'&&location.hash!=='#save')||!!preview;$('ten').hidden=p!=='count';
   $('preview').hidden=!preview&&(p!=='wait'||!(CONFIG.SHOW_PREVIEW||location.hash==='#save'));$('preview').textContent=preview?'미리보기 끝내기':'미리보기';
@@ -662,7 +713,7 @@ function setPhase(p){
 function startShow(late){
   setPhase('show');fresh=true;slots=[];const t=performance.now();
   if(late){showAt=t+400;bigAt=t+30000;return}
-  yearBurst();showAt=t+(calm?0:G?14500:5200);bigAt=t+60000;
+  yearBurst();showAt=t+(calm?0:G?(location.hash==='#save'&&!preview?7200:14500):5200);bigAt=t+60000;
   if(G&&!calm){
     for(let i=0;i<8;i++)setTimeout(()=>{if(phase!=='show'||!G)return;const at=G.world(W*(i%2?rnd(.62,.94):rnd(.06,.38)),H*rnd(.07,.2),rnd(-80,-45));G.rise(at,()=>G?.shell(at,pick(SC),rnd(.85,1.1),.75),1)},i*520);
   }else [.15,.85,.3,.7,.5].forEach((x,i)=>setTimeout(()=>burst(W*x,H*rnd(.14,.55),pick(COLORS),110,Math.min(W,H)*.6),i*380+150));
@@ -688,8 +739,9 @@ function step(){
     return;
   }
   if(phase!=='show')startShow(left<-8000);
+  if(running)return;
   const t=performance.now();if(t<showAt)return;
-  if(fresh){if(DB&&!loaded&&t<showAt+5000)return;fresh=false;refill(true)}
+  if(fresh){if(DB&&!loaded&&t<showAt+5000)return;fresh=false;if(location.hash==='#save'&&!preview&&!ranOnce&&wishes.size){ranOnce=true;runAll();return}refill(true)}
   const n=W<720?1:W<1150?2:3;
   /* 내 소원을 화면 가운데에 혼자 먼저 보여줘요 */
   if(solo.length||slots.solo){
@@ -716,6 +768,7 @@ function loop(now){draw(now);step();requestAnimationFrame(loop)}
 function clearSky(){run++;$('wishes').replaceChildren();parts=[];rockets=[];G?.clear();deck=[];solo=[];slots=[];shown=''}
 $('preview').onclick=()=>{clearSky();led=false;preview=preview?0:Date.now()+6200;setPhase(preview?'count':'wait')};
 const openForm=o=>{body.classList.toggle('open',o);$('write').textContent=o?'닫기':'소원 쏘아 올리기'};
+$('run15').onclick=runAll;
 $('write').onclick=()=>openForm(!body.classList.contains('open'));
 $('wish').oninput=()=>$('len').textContent=$('wish').value.length+' / 200';
 $('all').onclick=()=>{
@@ -763,7 +816,7 @@ if(!DB){
 }else poll();
 /* 자정 뒤에는 하늘을 누르면 그 자리에서 폭죽이 터져요 */
 document.addEventListener('pointerdown',e=>{
-  if(phase!=='show'||!G||calm||e.target.closest('button,form,dialog,.bar'))return;
+  if(phase!=='show'||running||!G||calm||e.target.closest('button,form,dialog,.bar'))return;
   const y=Math.min(e.clientY,H*.62),at=G.world(e.clientX,y,rnd(-25,5));G.rise(at,()=>G?.shell(at,pick(SC),rnd(.7,1)),.7);
 });
 /* three.js를 못 불러오면 평면 폭죽으로 보여줘요 */
